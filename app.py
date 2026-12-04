@@ -2,13 +2,20 @@ import time
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="DeekshaGPT | AI Resume Assistant", page_icon="💬", layout="centered")
+st.set_page_config(
+    page_title="DeekshaGPT | AI Resume Assistant",
+    page_icon="💬",
+    layout="centered"
+)
 
-# Load Databricks credentials securely from Streamlit Secrets
-HOST = st.secrets["DATABRICKS_HOST"].rstrip("/")
-SPACE_ID = st.secrets["GENIE_SPACE_ID"]
-TOKEN = st.secrets["DATABRICKS_TOKEN"]
-HEADERS = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+# Load and clean Databricks credentials from Streamlit Secrets
+HOST = st.secrets["DATABRICKS_HOST"].strip().rstrip("/")
+SPACE_ID = st.secrets["GENIE_SPACE_ID"].strip()
+TOKEN = st.secrets["DATABRICKS_TOKEN"].strip()
+HEADERS = {
+    "Authorization": f"Bearer {TOKEN}",
+    "Content-Type": "application/json"
+}
 
 def ask_genie(question: str, conversation_id: str | None = None):
     """Sends a question to Databricks Genie Conversation API and polls until completed."""
@@ -37,7 +44,11 @@ def ask_genie(question: str, conversation_id: str | None = None):
             for att in msg_data.get("attachments", []):
                 if "text" in att and "content" in att["text"]:
                     reply_parts.append(att["text"]["content"])
-            final_text = "\n\n".join(reply_parts) if reply_parts else msg_data.get("content", "No response returned.")
+            final_text = (
+                "\n\n".join(reply_parts)
+                if reply_parts
+                else msg_data.get("content", "No response returned.")
+            )
             return final_text, conv_id
 
         if status in ("FAILED", "CANCELLED"):
@@ -47,14 +58,25 @@ def ask_genie(question: str, conversation_id: str | None = None):
 
     return "Genie is taking longer than expected (SQL warehouse may be waking up). Please try again in a few seconds.", conv_id
 
+
 # --- UI Header ---
 st.title("💬 DeekshaGPT")
-st.caption("Ask anything about Deeksha Shetty's experience at Nestlé & Accenture, Power BI & Databricks skills, or UAE visa status.")
+st.caption(
+    "Ask anything about Deeksha Shetty's experience at Nestlé & Accenture, "
+    "Power BI & Databricks skills, or UAE visa status."
+)
 
 # Initialize chat session
 if "messages" not in st.session_state:
     st.session_state.messages = [
-        {"role": "assistant", "content": "Hi! I'm DeekshaGPT, powered by Databricks Genie. Ask me about Deeksha's supply chain analytics experience, technical skills, or availability in Abu Dhabi!"}
+        {
+            "role": "assistant",
+            "content": (
+                "Hi! I'm DeekshaGPT, powered by Databricks Genie. Ask me about "
+                "Deeksha's supply chain analytics experience, technical skills, or "
+                "availability in Abu Dhabi!"
+            ),
+        }
     ]
 if "conversation_id" not in st.session_state:
     st.session_state.conversation_id = None
@@ -65,7 +87,7 @@ cols = st.columns(3)
 sample_questions = [
     "Summarize Nestlé experience",
     "UAE visa & location?",
-    "Power BI & AI skills?"
+    "Power BI & AI skills?",
 ]
 selected_sample = None
 for col, q in zip(cols, sample_questions):
@@ -77,7 +99,7 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# Handle user input
+# Handle user input (either from button click or chat box)
 prompt = st.chat_input("Ask a question about Deeksha's resume...") or selected_sample
 
 if prompt:
@@ -90,6 +112,8 @@ if prompt:
             try:
                 answer, conv_id = ask_genie(prompt, st.session_state.conversation_id)
                 st.session_state.conversation_id = conv_id
+            except requests.exceptions.HTTPError as e:
+                answer = f"HTTP {e.response.status_code}: {e.response.text}"
             except Exception as e:
                 answer = f"Connection error: {e}"
             st.markdown(answer)
